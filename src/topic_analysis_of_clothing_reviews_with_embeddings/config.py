@@ -42,12 +42,12 @@ class Config:
 
     @property
     def topic_frequency_plot_path(self) -> Path:
-        return self.run_dir / self.run_name / "topic_frequency.html"
+        return self.run_dir / self.run_name / "topics" /"topic_frequency.html"
 
     @property
     def datamap_plot_path(self) -> Path:
-        return self.run_dir / self.run_name / "document_datamap.html"
+        return self.run_dir / self.run_name / "topics" /"document_datamap.html"
 
     @property
     def embedding_plot_dir_path(self) -> Path:
-        return self.data_dir / self.run_name / "embeddings"
+        return self.run_dir / self.run_name / "embeddings"
