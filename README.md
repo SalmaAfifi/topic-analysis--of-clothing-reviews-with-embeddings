@@ -8,7 +8,7 @@ Every BERTopic run executed through `bertopic_model.py` (`main()` or `build_topi
 
 - **Parameters**: BERTopic settings plus sub-model types and hyperparameters (`embedding_model`, `umap_model`, `hdbscan_model`, `vectorizer_model`, `ctfidf_model`, `representation_model`) with sensitive keys (`api_key`, `client`, `token`, `secret`) excluded.
 - **Metrics**: `num_documents`, `num_topics`, `num_outliers`, `outlier_ratio`, topic size statistics (`largest_topic_size`, `smallest_topic_size`, `mean_topic_size`, `median_topic_size`), `topic_diversity`, `mean_topic_probability` (when available), and `fit_duration_seconds`.
-- **Artifacts**: `topics/topic_info.csv`, `topics/topic_info_table.json`, `topics/document_info.csv`, `topics/topic_summary.json`, interactive HTML visualizations (`topics/document_datamap.html`, `topics/topic_barchart.html`), and optionally the serialized BERTopic model (`save_model=True`).
+- **Artifacts**: `topics/topic_info.csv`, `topics/topic_info_table.json`, `topics/document_info.csv`, `topics/topic_summary.json`, interactive HTML visualizations (`topics/document_datamap.html`, `topics/documents.html`, `topics/topic_barchart.html`), and optionally the serialized BERTopic model (`save_model=True`).
 
 ### Viewing Runs in the MLflow UI
 

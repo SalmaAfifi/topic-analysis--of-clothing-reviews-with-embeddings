@@ -307,6 +307,7 @@ class TestMlflowTracking(unittest.TestCase):
             self.assertTrue(combo_config.topic_model_info.is_file())
             self.assertTrue(combo_config.datamap_plot_path.is_file())
             self.assertTrue(combo_config.topic_barchart_plot_path.is_file())
+            self.assertTrue(combo_config.documents_plot_path.is_file())
 
         client = MlflowClient(tracking_uri=self.tracking_uri)
         experiment = client.get_experiment_by_name(self.experiment_name)
@@ -337,6 +338,7 @@ class TestMlflowTracking(unittest.TestCase):
                     "topics/topic_info.csv",
                     "topics/document_info.csv",
                     "topics/document_datamap.html",
+                    "topics/documents.html",
                     "topics/topic_barchart.html",
                 },
             )

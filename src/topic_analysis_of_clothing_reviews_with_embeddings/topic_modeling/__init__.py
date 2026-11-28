@@ -3,6 +3,7 @@ from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling.bertopic_
     create_openai_embedding_model,
     load_or_compute_embeddings,
     map_topics_to_reviews,
+    visualize_documents,
     visualize_documents_datamap,
     visualize_topic_barchart,
 )
@@ -56,6 +57,7 @@ __all__ = [
     "log_bertopic_artifacts",
     "log_bertopic_run",
     "map_topics_to_reviews",
+    "visualize_documents",
     "visualize_documents_datamap",
     "visualize_topic_barchart",
 ]

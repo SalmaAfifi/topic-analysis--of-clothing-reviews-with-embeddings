@@ -93,5 +93,9 @@ class Config:
         return self.run_dir / self.run_name / "topics" / "document_datamap.html"
 
     @property
+    def documents_plot_path(self) -> Path:
+        return self.run_dir / self.run_name / "topics" / "documents.html"
+
+    @property
     def embedding_plot_dir_path(self) -> Path:
         return self.run_dir / self.run_name / "embeddings"

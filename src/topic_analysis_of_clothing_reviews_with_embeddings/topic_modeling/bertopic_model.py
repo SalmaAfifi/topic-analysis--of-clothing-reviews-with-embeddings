@@ -212,6 +212,23 @@ def visualize_topic_barchart(
     return fig
 
 
+def visualize_documents(
+    topic_model: BERTopic,
+    docs: Sequence[str],
+    embeddings: np.ndarray,
+    output_path: str | Path | None,
+) -> go.Figure:
+    """Visualize documents and their assigned topics interactively using BERTopic."""
+    fig = topic_model.visualize_documents(list(docs), embeddings=embeddings)
+
+    if output_path is not None:
+        output_file = Path(output_path)
+        output_file.parent.mkdir(parents=True, exist_ok=True)
+        fig.write_html(str(output_file))
+
+    return fig
+
+
 def main(
     config: Config | None = None,
     *,
@@ -282,6 +299,20 @@ def main(
             except Exception as exc:
                 logger.warning(
                     "Could not generate topic barchart for '%s': %s",
+                    model_run_name,
+                    exc,
+                )
+
+            try:
+                visualize_documents(
+                    fitted_model,
+                    sentences,
+                    embeddings,
+                    run_config.documents_plot_path,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Could not generate documents visualization for '%s': %s",
                     model_run_name,
                     exc,
                 )
