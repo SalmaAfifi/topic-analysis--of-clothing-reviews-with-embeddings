@@ -134,6 +134,8 @@ def build_topic_model(
     config: Config | None = None,
     run_name: str | None = None,
     dataset_path: str | Path | None = None,
+    reduce_topics: bool = True,
+    nr_topics: int | str = "auto",
     save_model: bool = False,
 ) -> BERTopic:
     """Fit a BERTopic model (or a default one if omitted) and log the run to MLflow."""
@@ -171,6 +173,8 @@ def build_topic_model(
         config=config,
         run_name=resolved_run_name,
         dataset_path=dataset_path,
+        reduce_topics=reduce_topics,
+        nr_topics=nr_topics,
         save_model=save_model,
     )
 
@@ -213,6 +217,8 @@ def main(
     *,
     param_grid: ParameterGrid | None = None,
     n: int | None = None,
+    reduce_topics: bool = True,
+    nr_topics: int | str = "auto",
     save_model: bool = False,
 ) -> list[tuple[str, BERTopic]]:
     dotenv.load_dotenv()
@@ -250,6 +256,8 @@ def main(
                 config=run_config,
                 run_name=model_run_name,
                 dataset_path=resolved_config.staging_review_sentences,
+                reduce_topics=reduce_topics,
+                nr_topics=nr_topics,
                 save_model=save_model,
             )
 

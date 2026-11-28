@@ -284,6 +284,8 @@ def fit_and_log_bertopic(
     dataset_path: str | Path | None = None,
     golden_eval_df: pd.DataFrame | None = None,
     golden_eval_path: str | Path | None = None,
+    reduce_topics: bool = True,
+    nr_topics: int | str = "auto",
     extra_params: Mapping[str, Any] | None = None,
     tags: Mapping[str, str] | None = None,
     artifact_paths: Sequence[str | Path] | None = None,
@@ -291,7 +293,7 @@ def fit_and_log_bertopic(
     log_document_info: bool = True,
     save_model: bool = False,
 ) -> tuple[BERTopic, list[int], np.ndarray | None, str]:
-    """Fit a BERTopic model and log the run to MLflow, reusing an active run if present."""
+    """Fit a BERTopic model, optionally auto-reduce topics, and log the run to MLflow."""
     docs_list = list(docs)
     active_run = mlflow.active_run()
     run_ctx = (
@@ -320,6 +322,18 @@ def fit_and_log_bertopic(
         topics, probabilities = topic_model.fit_transform(
             docs_list, embeddings=resolved_embeddings
         )
+        num_topics_before = len({int(t) for t in topics if int(t) != -1})
+        if reduce_topics and topic_model.nr_topics is None and num_topics_before >= 2:
+            topic_model.reduce_topics(docs_list, nr_topics=nr_topics)
+            topics = topic_model.topics_
+            probabilities = topic_model.probabilities_
+            num_topics_after = len({int(t) for t in topics if int(t) != -1})
+            logger.info(
+                "Reduced topics from %d to %d (nr_topics=%r)",
+                num_topics_before,
+                num_topics_after,
+                nr_topics,
+            )
         duration = time.perf_counter() - start_time
         log_bertopic_run(
             topic_model=topic_model,

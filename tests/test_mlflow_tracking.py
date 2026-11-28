@@ -190,6 +190,7 @@ class TestMlflowTracking(unittest.TestCase):
         self.assertEqual(run.data.tags["stage"], "test")
         self.assertEqual(run.data.params["hdbscan_model"], "KMeans")
         self.assertEqual(run.data.params["hdbscan_model__n_clusters"], "4")
+        self.assertEqual(run.data.params["nr_topics"], "auto")
         self.assertEqual(run.data.params["dataset_path"], "data/staging/sample.csv")
         self.assertEqual(run.data.metrics["num_documents"], float(len(SAMPLE_DOCS)))
         self.assertEqual(run.data.metrics["num_topics"], 4.0)
@@ -371,6 +372,46 @@ class TestMlflowTracking(unittest.TestCase):
         runs = client.search_runs(experiment_ids=[experiment.experiment_id])
         self.assertEqual(len(runs), 1)
         self.assertEqual(runs[0].info.run_name, "direct_build_call")
+
+    def test_fit_and_log_bertopic_auto_reduces_topics_before_evaluation(self) -> None:
+        # 12 clusters over 4 true semantic themes produces redundant sub-topics
+        # that automatic topic reduction merges before metrics are logged.
+        tm_reduced = _make_lightweight_bertopic(n_clusters=12)
+        with patch.object(
+            tm_reduced,
+            "reduce_topics",
+            wraps=tm_reduced.reduce_topics,
+        ) as spy_reduce:
+            fitted_reduced, reduced_topics, _, reduced_run_id = fit_and_log_bertopic(
+                topic_model=tm_reduced,
+                docs=SAMPLE_DOCS,
+                config=self.config,
+                run_name="auto_reduced_run",
+            )
+            spy_reduce.assert_called_once_with(SAMPLE_DOCS, nr_topics="auto")
+
+        client = MlflowClient(tracking_uri=self.tracking_uri)
+        reduced_run = client.get_run(reduced_run_id)
+        self.assertEqual(reduced_run.data.params["nr_topics"], "auto")
+        self.assertEqual(
+            reduced_run.data.metrics["num_topics"],
+            float(len({t for t in reduced_topics if t != -1})),
+        )
+        self.assertLess(reduced_run.data.metrics["num_topics"], 12.0)
+        self.assertEqual(fitted_reduced.nr_topics, "auto")
+
+        # Opting out via reduce_topics=False preserves the unreduced 12 clusters.
+        tm_unreduced = _make_lightweight_bertopic(n_clusters=12)
+        _, _, _, unreduced_run_id = fit_and_log_bertopic(
+            topic_model=tm_unreduced,
+            docs=SAMPLE_DOCS,
+            config=self.config,
+            run_name="unreduced_run",
+            reduce_topics=False,
+        )
+        unreduced_run = client.get_run(unreduced_run_id)
+        self.assertEqual(unreduced_run.data.params["nr_topics"], "None")
+        self.assertEqual(unreduced_run.data.metrics["num_topics"], 12.0)
 
 
 if __name__ == "__main__":
