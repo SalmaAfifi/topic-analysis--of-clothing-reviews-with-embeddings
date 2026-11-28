@@ -7,7 +7,7 @@ from typing import Any
 from bertopic import BERTopic
 from bertopic.representation import KeyBERTInspired
 from bertopic.vectorizers import ClassTfidfTransformer
-from hdbscan import HDBSCAN
+from sklearn.cluster import HDBSCAN
 from sklearn.cluster import KMeans
 from sklearn.decomposition import PCA
 from sklearn.feature_extraction.text import CountVectorizer
@@ -109,9 +109,8 @@ def create_cluster_model(
         return HDBSCAN(
             min_cluster_size=params["min_cluster_size"],
             min_samples=params["min_samples"],
-            metric="euclidean",
+            metric="cosine",
             cluster_selection_method=params["cluster_selection_method"],
-            prediction_data=True,
         )
     raise ValueError(f"Unsupported cluster_type: {cluster_type!r}")
 

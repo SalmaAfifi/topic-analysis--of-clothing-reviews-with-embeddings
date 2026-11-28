@@ -10,8 +10,7 @@ from bertopic import BERTopic
 from bertopic.backend import BaseEmbedder
 from bertopic.representation import KeyBERTInspired
 from bertopic.vectorizers import ClassTfidfTransformer
-from hdbscan import HDBSCAN
-from sklearn.cluster import KMeans
+from sklearn.cluster import HDBSCAN, KMeans
 from sklearn.decomposition import PCA
 from sklearn.feature_extraction.text import CountVectorizer
 from umap import UMAP

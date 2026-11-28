@@ -17,6 +17,7 @@ dependencies = [
     "openai>=3.51.0",
     "pandas>=3.1.1",
     "python-dotenv>=1.2.4",
+    "scikit-learn[cluster]>=1.9.1",
 ]
 
 [project.scripts]
