@@ -13,9 +13,11 @@ from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling.grid_sear
     build_run_name,
     create_bertopic_model,
 )
+from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling.metrics import (
+    compute_bertopic_metrics,
+)
 from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling.mlflow_tracking import (
     bertopic_mlflow_run,
-    compute_bertopic_metrics,
     configure_mlflow,
     extract_bertopic_params,
     fit_and_log_bertopic,

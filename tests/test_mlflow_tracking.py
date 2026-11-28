@@ -22,7 +22,6 @@ from topic_analysis_of_clothing_reviews_with_embeddings.config import Config
 from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling import (
     bertopic_mlflow_run,
     build_topic_model,
-    compute_bertopic_metrics,
     extract_bertopic_params,
     fit_and_log_bertopic,
     log_bertopic_run,
@@ -162,32 +161,6 @@ class TestMlflowTracking(unittest.TestCase):
             self.assertNotIn("api_key", key.lower())
             self.assertNotIn("token", key.lower())
             self.assertNotIn("client", key.lower())
-
-    def test_compute_bertopic_metrics_with_outliers_and_probabilities(self) -> None:
-        tm = _make_lightweight_bertopic(n_clusters=4)
-        topics, _ = tm.fit_transform(SAMPLE_DOCS)
-
-        topics_with_outliers = [-1, -1] + list(topics[2:])
-        probs_2d = np.full((len(SAMPLE_DOCS), 4), 0.1, dtype=float)
-        probs_2d[:, 0] = 0.85
-
-        metrics = compute_bertopic_metrics(
-            topic_model=tm,
-            topics=topics_with_outliers,
-            probabilities=probs_2d,
-            fit_duration_seconds=1.25,
-        )
-
-        self.assertEqual(metrics["num_documents"], float(len(SAMPLE_DOCS)))
-        self.assertEqual(metrics["num_topics"], 4.0)
-        self.assertEqual(metrics["num_outliers"], 2.0)
-        self.assertAlmostEqual(
-            metrics["outlier_ratio"], 2.0 / len(SAMPLE_DOCS), places=6
-        )
-        self.assertGreater(metrics["topic_diversity"], 0.0)
-        self.assertLessEqual(metrics["topic_diversity"], 1.0)
-        self.assertAlmostEqual(metrics["mean_topic_probability"], 0.85, places=6)
-        self.assertAlmostEqual(metrics["fit_duration_seconds"], 1.25, places=6)
 
     def test_fit_and_log_bertopic_creates_complete_mlflow_run(self) -> None:
         plot_file = self.tmp_path / "topic_barchart.html"
