@@ -15,6 +15,7 @@ from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling.grid_sear
 )
 from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling.metrics import (
     compute_bertopic_metrics,
+    compute_cosine_silhouette_score,
 )
 from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling.mlflow_tracking import (
     bertopic_mlflow_run,
@@ -33,6 +34,7 @@ __all__ = [
     "build_run_name",
     "build_topic_model",
     "compute_bertopic_metrics",
+    "compute_cosine_silhouette_score",
     "configure_mlflow",
     "create_bertopic_model",
     "create_openai_embedding_model",

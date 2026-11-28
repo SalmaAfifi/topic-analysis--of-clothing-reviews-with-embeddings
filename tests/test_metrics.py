@@ -13,6 +13,7 @@ from sklearn.feature_extraction.text import CountVectorizer
 
 from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling.metrics import (
     compute_bertopic_metrics,
+    compute_cosine_silhouette_score,
 )
 
 SAMPLE_DOCS = [
@@ -93,6 +94,63 @@ class TestBertopicMetrics(unittest.TestCase):
         self.assertLessEqual(metrics["topic_diversity"], 1.0)
         self.assertAlmostEqual(metrics["mean_topic_probability"], 0.85, places=6)
         self.assertAlmostEqual(metrics["fit_duration_seconds"], 1.25, places=6)
+        self.assertNotIn("cosine_silhouette_score", metrics)
+
+    def test_compute_cosine_silhouette_score_excludes_outliers(self) -> None:
+        # Two orthogonal, tightly clustered topics plus two noisy -1 outliers
+        # placed right at the opposite cluster's center. Excluding -1 must yield ~1.0.
+        embeddings = np.array(
+            [
+                [1.0, 0.0, 0.0],
+                [0.99, 0.01, 0.0],
+                [0.98, 0.02, 0.0],
+                [0.0, 1.0, 0.0],
+                [0.01, 0.99, 0.0],
+                [0.02, 0.98, 0.0],
+                [0.5, 0.5, 0.0],  # outlier
+                [0.0, 0.0, 1.0],  # outlier
+            ],
+            dtype=float,
+        )
+        topics = [0, 0, 0, 1, 1, 1, -1, -1]
+
+        score = compute_cosine_silhouette_score(embeddings, topics)
+        self.assertIsNotNone(score)
+        self.assertGreater(score, 0.95)
+
+        score_without_outliers = compute_cosine_silhouette_score(
+            embeddings[:6], topics[:6]
+        )
+        self.assertAlmostEqual(score, score_without_outliers, places=12)
+
+    def test_compute_cosine_silhouette_score_edge_cases(self) -> None:
+        embeddings = np.eye(4, dtype=float)
+
+        # Fewer than 2 non-outlier topics -> None
+        self.assertIsNone(compute_cosine_silhouette_score(embeddings, [-1, -1, -1, -1]))
+        self.assertIsNone(compute_cosine_silhouette_score(embeddings, [0, 0, -1, -1]))
+        # Every non-outlier is a singleton -> None
+        self.assertIsNone(compute_cosine_silhouette_score(embeddings, [0, 1, 2, 3]))
+        # Empty input -> None
+        self.assertIsNone(compute_cosine_silhouette_score(np.empty((0, 4)), []))
+        # Mismatched length -> ValueError
+        with self.assertRaises(ValueError):
+            compute_cosine_silhouette_score(embeddings, [0, 1])
+
+    def test_compute_bertopic_metrics_includes_cosine_silhouette_with_embeddings(self) -> None:
+        embedder = _DeterministicEmbedder()
+        embeddings = embedder.embed(SAMPLE_DOCS)
+        tm = _make_lightweight_bertopic(n_clusters=4)
+        topics, _ = tm.fit_transform(SAMPLE_DOCS, embeddings=embeddings)
+
+        metrics = compute_bertopic_metrics(
+            topic_model=tm,
+            topics=topics,
+            embeddings=embeddings,
+        )
+        self.assertIn("cosine_silhouette_score", metrics)
+        self.assertGreater(metrics["cosine_silhouette_score"], 0.8)
+        self.assertLessEqual(metrics["cosine_silhouette_score"], 1.0)
 
 
 if __name__ == "__main__":

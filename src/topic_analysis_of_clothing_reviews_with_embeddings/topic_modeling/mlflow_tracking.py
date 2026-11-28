@@ -13,6 +13,7 @@ import bertopic
 import mlflow
 import numpy as np
 from bertopic import BERTopic
+from bertopic.backend import BaseEmbedder
 
 from topic_analysis_of_clothing_reviews_with_embeddings.config import Config
 from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling.metrics import (
@@ -186,6 +187,7 @@ def log_bertopic_run(
     topic_model: BERTopic,
     *,
     docs: Sequence[str] | None = None,
+    embeddings: np.ndarray | None = None,
     topics: Sequence[int] | None = None,
     probabilities: np.ndarray | None = None,
     fit_duration_seconds: float | None = None,
@@ -225,6 +227,7 @@ def log_bertopic_run(
             topics=resolved_topics,
             probabilities=probabilities,
             fit_duration_seconds=fit_duration_seconds,
+            embeddings=embeddings,
         )
     )
     log_bertopic_artifacts(
@@ -271,11 +274,23 @@ def fit_and_log_bertopic(
 
     with run_ctx as run:
         start_time = time.perf_counter()
-        topics, probabilities = topic_model.fit_transform(docs_list, embeddings=embeddings)
+        resolved_embeddings = (
+            np.asarray(embeddings)
+            if embeddings is not None
+            else (
+                np.asarray(topic_model.embedding_model.embed(docs_list))
+                if isinstance(getattr(topic_model, "embedding_model", None), BaseEmbedder)
+                else None
+            )
+        )
+        topics, probabilities = topic_model.fit_transform(
+            docs_list, embeddings=resolved_embeddings
+        )
         duration = time.perf_counter() - start_time
         log_bertopic_run(
             topic_model=topic_model,
             docs=docs_list,
+            embeddings=resolved_embeddings,
             topics=topics,
             probabilities=probabilities,
             fit_duration_seconds=duration,
