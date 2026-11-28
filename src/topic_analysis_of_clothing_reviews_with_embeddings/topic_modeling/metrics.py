@@ -5,6 +5,45 @@ from collections.abc import Sequence
 import numpy as np
 from bertopic import BERTopic
 from sklearn.metrics import silhouette_score
+from sklearn.metrics.pairwise import cosine_similarity
+
+
+def _validate_embeddings_and_topics(
+    embeddings: np.ndarray,
+    topics: Sequence[int],
+) -> tuple[np.ndarray, np.ndarray]:
+    """Convert and validate embeddings (2D) and topics (1D, matching length)."""
+    embeddings_arr = np.asarray(embeddings, dtype=float)
+    topics_arr = np.asarray(topics)
+
+    if embeddings_arr.size == 0 or topics_arr.size == 0:
+        return embeddings_arr, topics_arr
+    if embeddings_arr.ndim != 2:
+        raise ValueError(
+            f"embeddings must be a 2D array, got shape {embeddings_arr.shape}"
+        )
+    if len(embeddings_arr) != len(topics_arr):
+        raise ValueError(
+            f"embeddings length ({len(embeddings_arr)}) must match topics length ({len(topics_arr)})"
+        )
+    return embeddings_arr, topics_arr
+
+
+def _filter_non_outlier_embeddings_and_topics(
+    embeddings: np.ndarray,
+    topics: Sequence[int],
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """Validate embeddings/topics and drop ``-1`` outliers, returning ``None`` if empty."""
+    embeddings_arr, topics_arr = _validate_embeddings_and_topics(embeddings, topics)
+    if embeddings_arr.size == 0 or topics_arr.size == 0:
+        return None
+
+    non_outlier_mask = topics_arr != -1
+    filtered_embeddings = embeddings_arr[non_outlier_mask]
+    filtered_topics = topics_arr[non_outlier_mask]
+    if filtered_topics.size == 0:
+        return None
+    return filtered_embeddings, filtered_topics
 
 
 def compute_cosine_silhouette_score(
@@ -16,23 +55,10 @@ def compute_cosine_silhouette_score(
     Returns ``None`` when fewer than 2 non-outlier topics exist or when every
     non-outlier document is in its own singleton topic.
     """
-    embeddings_arr = np.asarray(embeddings, dtype=float)
-    topics_arr = np.asarray(topics)
-
-    if embeddings_arr.size == 0 or topics_arr.size == 0:
+    filtered = _filter_non_outlier_embeddings_and_topics(embeddings, topics)
+    if filtered is None:
         return None
-    if embeddings_arr.ndim != 2:
-        raise ValueError(
-            f"embeddings must be a 2D array, got shape {embeddings_arr.shape}"
-        )
-    if len(embeddings_arr) != len(topics_arr):
-        raise ValueError(
-            f"embeddings length ({len(embeddings_arr)}) must match topics length ({len(topics_arr)})"
-        )
-
-    non_outlier_mask = topics_arr != -1
-    filtered_embeddings = embeddings_arr[non_outlier_mask]
-    filtered_topics = topics_arr[non_outlier_mask]
+    filtered_embeddings, filtered_topics = filtered
 
     n_samples = len(filtered_topics)
     n_unique_topics = len(np.unique(filtered_topics))
@@ -42,6 +68,43 @@ def compute_cosine_silhouette_score(
     return float(
         silhouette_score(filtered_embeddings, filtered_topics, metric="cosine")
     )
+
+
+def compute_inter_topic_centroid_similarity(
+    embeddings: np.ndarray,
+    topics: Sequence[int],
+) -> dict[str, float] | None:
+    """Compute pairwise cosine similarity between non-outlier topic centroids.
+
+    Each topic centroid is the mean embedding of all documents assigned to that
+    topic (excluding ``-1`` outliers). Returns ``mean``, ``p95``, and ``max``
+    pairwise similarities across all unique topic pairs, or ``None`` when fewer
+    than 2 non-outlier topics exist.
+    """
+    filtered = _filter_non_outlier_embeddings_and_topics(embeddings, topics)
+    if filtered is None:
+        return None
+    filtered_embeddings, filtered_topics = filtered
+
+    unique_topics = np.unique(filtered_topics)
+    if len(unique_topics) < 2:
+        return None
+
+    centroids = np.vstack(
+        [
+            filtered_embeddings[filtered_topics == topic_id].mean(axis=0)
+            for topic_id in unique_topics
+        ]
+    )
+    sim_matrix = np.clip(cosine_similarity(centroids), -1.0, 1.0)
+    upper_indices = np.triu_indices(len(centroids), k=1)
+    pairwise_sims = sim_matrix[upper_indices]
+
+    return {
+        "mean_inter_topic_centroid_similarity": float(np.mean(pairwise_sims)),
+        "p95_inter_topic_centroid_similarity": float(np.percentile(pairwise_sims, 95)),
+        "max_inter_topic_centroid_similarity": float(np.max(pairwise_sims)),
+    }
 
 
 def compute_bertopic_metrics(
@@ -92,6 +155,11 @@ def compute_bertopic_metrics(
         cosine_silhouette = compute_cosine_silhouette_score(embeddings, topics)
         if cosine_silhouette is not None:
             metrics["cosine_silhouette_score"] = cosine_silhouette
+        centroid_similarity = compute_inter_topic_centroid_similarity(
+            embeddings, topics
+        )
+        if centroid_similarity is not None:
+            metrics.update(centroid_similarity)
 
     if probabilities is not None:
         probs = np.asarray(probabilities, dtype=float)

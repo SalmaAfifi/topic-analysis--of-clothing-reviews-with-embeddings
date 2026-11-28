@@ -14,6 +14,7 @@ from sklearn.feature_extraction.text import CountVectorizer
 from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling.metrics import (
     compute_bertopic_metrics,
     compute_cosine_silhouette_score,
+    compute_inter_topic_centroid_similarity,
 )
 
 SAMPLE_DOCS = [
@@ -95,6 +96,9 @@ class TestBertopicMetrics(unittest.TestCase):
         self.assertAlmostEqual(metrics["mean_topic_probability"], 0.85, places=6)
         self.assertAlmostEqual(metrics["fit_duration_seconds"], 1.25, places=6)
         self.assertNotIn("cosine_silhouette_score", metrics)
+        self.assertNotIn("mean_inter_topic_centroid_similarity", metrics)
+        self.assertNotIn("p95_inter_topic_centroid_similarity", metrics)
+        self.assertNotIn("max_inter_topic_centroid_similarity", metrics)
 
     def test_compute_cosine_silhouette_score_excludes_outliers(self) -> None:
         # Two orthogonal, tightly clustered topics plus two noisy -1 outliers
@@ -137,6 +141,84 @@ class TestBertopicMetrics(unittest.TestCase):
         with self.assertRaises(ValueError):
             compute_cosine_silhouette_score(embeddings, [0, 1])
 
+    def test_compute_inter_topic_centroid_similarity_flags_duplicates_and_excludes_outliers(
+        self,
+    ) -> None:
+        # Topic 0 and Topic 1 are near-duplicates along axis 0; Topic 2 is orthogonal along axis 1.
+        # Outliers (-1) should be ignored completely.
+        embeddings = np.array(
+            [
+                [1.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.98, 0.2, 0.0],
+                [0.98, 0.2, 0.0],
+                [0.0, 0.0, 1.0],
+                [0.0, 0.0, 1.0],
+                [0.5, 0.5, 0.5],  # outlier
+                [0.0, 1.0, 0.0],  # outlier
+            ],
+            dtype=float,
+        )
+        topics = [0, 0, 1, 1, 2, 2, -1, -1]
+
+        result = compute_inter_topic_centroid_similarity(embeddings, topics)
+        self.assertIsNotNone(result)
+
+        expected_sim_01 = 0.98 / np.hypot(0.98, 0.2)
+        expected_pairs = np.array([expected_sim_01, 0.0, 0.0])
+        self.assertAlmostEqual(
+            result["max_inter_topic_centroid_similarity"],
+            expected_sim_01,
+            places=12,
+        )
+        self.assertAlmostEqual(
+            result["mean_inter_topic_centroid_similarity"],
+            float(np.mean(expected_pairs)),
+            places=12,
+        )
+        self.assertAlmostEqual(
+            result["p95_inter_topic_centroid_similarity"],
+            float(np.percentile(expected_pairs, 95)),
+            places=12,
+        )
+
+        without_outliers = compute_inter_topic_centroid_similarity(
+            embeddings[:6], topics[:6]
+        )
+        self.assertEqual(result, without_outliers)
+
+    def test_compute_inter_topic_centroid_similarity_edge_cases(self) -> None:
+        embeddings = np.eye(4, dtype=float)
+
+        # Fewer than 2 non-outlier topics -> None
+        self.assertIsNone(
+            compute_inter_topic_centroid_similarity(embeddings, [-1, -1, -1, -1])
+        )
+        self.assertIsNone(
+            compute_inter_topic_centroid_similarity(embeddings, [0, 0, -1, -1])
+        )
+        # Empty input -> None
+        self.assertIsNone(
+            compute_inter_topic_centroid_similarity(np.empty((0, 4)), [])
+        )
+        # Singleton topics still have valid centroids -> orthogonal basis has 0 similarity
+        singleton_result = compute_inter_topic_centroid_similarity(
+            embeddings, [0, 1, 2, 3]
+        )
+        self.assertIsNotNone(singleton_result)
+        self.assertAlmostEqual(
+            singleton_result["mean_inter_topic_centroid_similarity"], 0.0, places=12
+        )
+        self.assertAlmostEqual(
+            singleton_result["p95_inter_topic_centroid_similarity"], 0.0, places=12
+        )
+        self.assertAlmostEqual(
+            singleton_result["max_inter_topic_centroid_similarity"], 0.0, places=12
+        )
+        # Mismatched length -> ValueError
+        with self.assertRaises(ValueError):
+            compute_inter_topic_centroid_similarity(embeddings, [0, 1])
+
     def test_compute_bertopic_metrics_includes_cosine_silhouette_with_embeddings(self) -> None:
         embedder = _DeterministicEmbedder()
         embeddings = embedder.embed(SAMPLE_DOCS)
@@ -151,6 +233,18 @@ class TestBertopicMetrics(unittest.TestCase):
         self.assertIn("cosine_silhouette_score", metrics)
         self.assertGreater(metrics["cosine_silhouette_score"], 0.8)
         self.assertLessEqual(metrics["cosine_silhouette_score"], 1.0)
+        self.assertIn("mean_inter_topic_centroid_similarity", metrics)
+        self.assertIn("p95_inter_topic_centroid_similarity", metrics)
+        self.assertIn("max_inter_topic_centroid_similarity", metrics)
+        self.assertLess(metrics["max_inter_topic_centroid_similarity"], 0.2)
+        self.assertLessEqual(
+            metrics["mean_inter_topic_centroid_similarity"],
+            metrics["p95_inter_topic_centroid_similarity"],
+        )
+        self.assertLessEqual(
+            metrics["p95_inter_topic_centroid_similarity"],
+            metrics["max_inter_topic_centroid_similarity"],
+        )
 
 
 if __name__ == "__main__":

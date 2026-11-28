@@ -195,6 +195,10 @@ class TestMlflowTracking(unittest.TestCase):
         self.assertEqual(run.data.metrics["num_topics"], 4.0)
         self.assertIn("cosine_silhouette_score", run.data.metrics)
         self.assertGreater(run.data.metrics["cosine_silhouette_score"], 0.8)
+        self.assertIn("mean_inter_topic_centroid_similarity", run.data.metrics)
+        self.assertIn("p95_inter_topic_centroid_similarity", run.data.metrics)
+        self.assertIn("max_inter_topic_centroid_similarity", run.data.metrics)
+        self.assertLess(run.data.metrics["max_inter_topic_centroid_similarity"], 0.2)
         self.assertGreater(run.data.metrics["fit_duration_seconds"], 0.0)
 
         topic_artifacts = {
@@ -319,6 +323,10 @@ class TestMlflowTracking(unittest.TestCase):
             self.assertEqual(run.data.metrics["num_documents"], float(len(SAMPLE_DOCS)))
             self.assertIn("cosine_silhouette_score", run.data.metrics)
             self.assertGreater(run.data.metrics["cosine_silhouette_score"], 0.8)
+            self.assertIn("mean_inter_topic_centroid_similarity", run.data.metrics)
+            self.assertIn("p95_inter_topic_centroid_similarity", run.data.metrics)
+            self.assertIn("max_inter_topic_centroid_similarity", run.data.metrics)
+            self.assertLess(run.data.metrics["max_inter_topic_centroid_similarity"], 0.2)
             topic_artifacts = {
                 item.path for item in client.list_artifacts(run.info.run_id, path="topics")
             }
