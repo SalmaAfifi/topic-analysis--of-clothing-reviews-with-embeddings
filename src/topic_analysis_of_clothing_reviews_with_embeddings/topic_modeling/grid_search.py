@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from itertools import islice
 from typing import Any
 
@@ -13,6 +13,8 @@ from sklearn.decomposition import PCA
 from sklearn.feature_extraction.text import CountVectorizer
 from sklearn.model_selection import ParameterGrid
 from umap import UMAP
+
+DEFAULT_RANDOM_STATE = 42
 
 
 def _default_embedding_model() -> Any:
@@ -48,19 +50,31 @@ HDBSCAN_GRID: dict[str, list[Any]] = {
 }
 
 
-def build_bertopic_param_grid() -> ParameterGrid:
+def build_bertopic_param_grid(
+    random_state: int | Sequence[int] | None = DEFAULT_RANDOM_STATE,
+) -> ParameterGrid:
     """Return a ParameterGrid covering all configured dimensionality-reduction and clustering combinations."""
+    random_states = (
+        list(random_state)
+        if isinstance(random_state, Sequence) and not isinstance(random_state, (str, bytes))
+        else [random_state]
+    )
     return ParameterGrid(
         [
-            {**dim_grid, **cluster_grid}
+            {**dim_grid, **cluster_grid, "random_state": random_states}
             for dim_grid in (UMAP_GRID, PCA_GRID)
             for cluster_grid in (KMEANS_GRID, HDBSCAN_GRID)
         ]
     )
 
 
-def create_dim_reduction_model(params: Mapping[str, Any]) -> UMAP | PCA:
+def create_dim_reduction_model(
+    params: Mapping[str, Any],
+    *,
+    random_state: int | None = DEFAULT_RANDOM_STATE,
+) -> UMAP | PCA:
     """Instantiate the dimensionality-reduction model specified by a grid parameter dict."""
+    resolved_random_state = params.get("random_state", random_state)
     dim_type = params["dim_reduction_type"]
     if dim_type == "umap":
         return UMAP(
@@ -68,17 +82,29 @@ def create_dim_reduction_model(params: Mapping[str, Any]) -> UMAP | PCA:
             n_components=params["umap_n_components"],
             min_dist=params.get("umap_min_dist", 0.0),
             metric=params.get("umap_metric", "cosine"),
+            random_state=resolved_random_state,
         )
     if dim_type == "pca":
-        return PCA(n_components=params["pca_n_components"])
+        return PCA(
+            n_components=params["pca_n_components"],
+            random_state=resolved_random_state,
+        )
     raise ValueError(f"Unsupported dim_reduction_type: {dim_type!r}")
 
 
-def create_cluster_model(params: Mapping[str, Any]) -> KMeans | HDBSCAN:
+def create_cluster_model(
+    params: Mapping[str, Any],
+    *,
+    random_state: int | None = DEFAULT_RANDOM_STATE,
+) -> KMeans | HDBSCAN:
     """Instantiate the clustering model specified by a grid parameter dict."""
+    resolved_random_state = params.get("random_state", random_state)
     cluster_type = params["cluster_type"]
     if cluster_type == "kmeans":
-        return KMeans(n_clusters=params["n_clusters"])
+        return KMeans(
+            n_clusters=params["n_clusters"],
+            random_state=resolved_random_state,
+        )
     if cluster_type == "hdbscan":
         return HDBSCAN(
             min_cluster_size=params["min_cluster_size"],
@@ -94,8 +120,10 @@ def create_bertopic_model(
     params: Mapping[str, Any],
     *,
     embedding_model: Any | None = None,
+    random_state: int | None = DEFAULT_RANDOM_STATE,
 ) -> BERTopic:
     """Build a BERTopic instance for one parameter combination."""
+    resolved_random_state = params.get("random_state", random_state)
     vectorizer_model = CountVectorizer(
         stop_words="english",
         ngram_range=(1, 2),
@@ -104,12 +132,16 @@ def create_bertopic_model(
         bm25_weighting=True,
         reduce_frequent_words=True,
     )
-    representation_model = KeyBERTInspired()
+    representation_model = (
+        KeyBERTInspired(random_state=resolved_random_state)
+        if resolved_random_state is not None
+        else KeyBERTInspired()
+    )
     resolved_embedding_model = (
         embedding_model if embedding_model is not None else _default_embedding_model()
     )
-    dim_model = create_dim_reduction_model(params)
-    cluster_model = create_cluster_model(params)
+    dim_model = create_dim_reduction_model(params, random_state=resolved_random_state)
+    cluster_model = create_cluster_model(params, random_state=resolved_random_state)
 
     return BERTopic(
         embedding_model=resolved_embedding_model,
@@ -137,7 +169,12 @@ def build_run_name(params: Mapping[str, Any]) -> str:
             f"_{params['cluster_selection_method']}"
         )
 
-    return f"{dim_part}__{cluster_part}"
+    run_name = f"{dim_part}__{cluster_part}"
+    random_state = params.get("random_state")
+    if random_state is not None and random_state != DEFAULT_RANDOM_STATE:
+        run_name = f"{run_name}__rs{random_state}"
+
+    return run_name
 
 
 def build_bertopic_models(
@@ -145,12 +182,22 @@ def build_bertopic_models(
     *,
     embedding_model: Any | None = None,
     n: int | None = None,
+    random_state: int | Sequence[int] | None = DEFAULT_RANDOM_STATE,
 ) -> list[tuple[str, BERTopic]]:
     """Return ``(run_name, BERTopic)`` pairs for the grid (or its first ``n`` combinations)."""
     if n is not None and n < 0:
         raise ValueError(f"n must be non-negative, got {n}")
 
-    resolved_grid = param_grid if param_grid is not None else build_bertopic_param_grid()
+    resolved_grid = (
+        param_grid
+        if param_grid is not None
+        else build_bertopic_param_grid(random_state=random_state)
+    )
+    fallback_random_state = (
+        random_state
+        if random_state is None or isinstance(random_state, int)
+        else DEFAULT_RANDOM_STATE
+    )
     selected_params = islice(resolved_grid, n) if n is not None else resolved_grid
     resolved_embedding_model = (
         embedding_model if embedding_model is not None else _default_embedding_model()
@@ -158,7 +205,11 @@ def build_bertopic_models(
     return [
         (
             build_run_name(params),
-            create_bertopic_model(params, embedding_model=resolved_embedding_model),
+            create_bertopic_model(
+                params,
+                embedding_model=resolved_embedding_model,
+                random_state=fallback_random_state,
+            ),
         )
         for params in selected_params
     ]

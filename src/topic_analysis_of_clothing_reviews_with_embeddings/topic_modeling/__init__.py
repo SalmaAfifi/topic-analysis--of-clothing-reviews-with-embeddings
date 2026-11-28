@@ -7,6 +7,7 @@ from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling.bertopic_
     visualize_topic_barchart,
 )
 from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling.grid_search import (
+    DEFAULT_RANDOM_STATE,
     build_bertopic_models,
     build_bertopic_param_grid,
     build_run_name,
@@ -23,6 +24,7 @@ from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling.mlflow_tr
 )
 
 __all__ = [
+    "DEFAULT_RANDOM_STATE",
     "bertopic_mlflow_run",
     "build_bertopic_models",
     "build_bertopic_param_grid",

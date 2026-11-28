@@ -17,6 +17,7 @@ from sklearn.feature_extraction.text import CountVectorizer
 from umap import UMAP
 
 from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling import (
+    DEFAULT_RANDOM_STATE,
     bertopic_model as bertopic_model_module,
     build_bertopic_models,
     build_bertopic_param_grid,
@@ -277,6 +278,74 @@ class TestBertopicGridSearch(unittest.TestCase):
             "text-embedding-3-large",
             1,
             500,
+        )
+
+    def test_random_state_set_in_grid_and_propagated_to_submodels(self) -> None:
+        embedder = _CountingDeterministicEmbedder()
+
+        default_grid = list(build_bertopic_param_grid())
+        self.assertTrue(all(p["random_state"] == DEFAULT_RANDOM_STATE for p in default_grid))
+
+        multi_seed_grid = list(build_bertopic_param_grid(random_state=[42, 7]))
+        self.assertEqual(len(multi_seed_grid), len(default_grid) * 2)
+        self.assertEqual({p["random_state"] for p in multi_seed_grid}, {42, 7})
+
+        umap_kmeans = create_bertopic_model(
+            {
+                "dim_reduction_type": "umap",
+                "umap_n_neighbors": 10,
+                "umap_n_components": 10,
+                "umap_min_dist": 0.0,
+                "umap_metric": "cosine",
+                "cluster_type": "kmeans",
+                "n_clusters": 20,
+                "random_state": 7,
+            },
+            embedding_model=embedder,
+        )
+        self.assertEqual(umap_kmeans.umap_model.random_state, 7)
+        self.assertEqual(umap_kmeans.hdbscan_model.random_state, 7)
+        self.assertEqual(umap_kmeans.representation_model.random_state, 7)
+
+        pca_hdbscan = create_bertopic_model(
+            {
+                "dim_reduction_type": "pca",
+                "pca_n_components": 8,
+                "cluster_type": "hdbscan",
+                "min_cluster_size": 20,
+                "min_samples": 5,
+                "cluster_selection_method": "eom",
+            },
+            embedding_model=embedder,
+        )
+        self.assertEqual(pca_hdbscan.umap_model.random_state, DEFAULT_RANDOM_STATE)
+        self.assertEqual(pca_hdbscan.representation_model.random_state, DEFAULT_RANDOM_STATE)
+
+        self.assertEqual(
+            build_run_name(
+                {
+                    "dim_reduction_type": "umap",
+                    "umap_n_neighbors": 10,
+                    "umap_n_components": 10,
+                    "cluster_type": "kmeans",
+                    "n_clusters": 20,
+                    "random_state": DEFAULT_RANDOM_STATE,
+                }
+            ),
+            "umap_nn10_nc10__kmeans_k20",
+        )
+        self.assertEqual(
+            build_run_name(
+                {
+                    "dim_reduction_type": "umap",
+                    "umap_n_neighbors": 10,
+                    "umap_n_components": 10,
+                    "cluster_type": "kmeans",
+                    "n_clusters": 20,
+                    "random_state": 7,
+                }
+            ),
+            "umap_nn10_nc10__kmeans_k20__rs7",
         )
 
 
