@@ -12,10 +12,14 @@ from typing import Any
 import bertopic
 import mlflow
 import numpy as np
+import pandas as pd
 from bertopic import BERTopic
 from bertopic.backend import BaseEmbedder
 
 from topic_analysis_of_clothing_reviews_with_embeddings.config import Config
+from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling.golden_eval import (
+    load_golden_eval_set,
+)
 from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling.metrics import (
     compute_bertopic_metrics,
 )
@@ -183,6 +187,24 @@ def log_bertopic_artifacts(
             logger.warning("Skipping missing artifact path: %s", artifact)
 
 
+def _resolve_golden_eval_df(
+    golden_eval_df: pd.DataFrame | None = None,
+    golden_eval_path: str | Path | None = None,
+    config: Config | None = None,
+) -> pd.DataFrame | None:
+    if golden_eval_df is not None:
+        return golden_eval_df
+
+    candidate_path = (
+        Path(golden_eval_path)
+        if golden_eval_path is not None
+        else (config.golden_eval_set_path if config is not None else None)
+    )
+    if candidate_path is not None and candidate_path.is_file():
+        return load_golden_eval_set(candidate_path)
+    return None
+
+
 def log_bertopic_run(
     topic_model: BERTopic,
     *,
@@ -192,6 +214,9 @@ def log_bertopic_run(
     probabilities: np.ndarray | None = None,
     fit_duration_seconds: float | None = None,
     dataset_path: str | Path | None = None,
+    golden_eval_df: pd.DataFrame | None = None,
+    golden_eval_path: str | Path | None = None,
+    config: Config | None = None,
     extra_params: Mapping[str, Any] | None = None,
     tags: Mapping[str, str] | None = None,
     artifact_paths: Sequence[str | Path] | None = None,
@@ -208,6 +233,11 @@ def log_bertopic_run(
 
     resolved_topics = (
         topics if topics is not None else (getattr(topic_model, "topics_", None) or [])
+    )
+    resolved_golden_df = _resolve_golden_eval_df(
+        golden_eval_df=golden_eval_df,
+        golden_eval_path=golden_eval_path,
+        config=config,
     )
 
     combined_params: dict[str, Any] = dict(extra_params or {})
@@ -228,6 +258,8 @@ def log_bertopic_run(
             probabilities=probabilities,
             fit_duration_seconds=fit_duration_seconds,
             embeddings=embeddings,
+            docs=docs,
+            golden_eval_df=resolved_golden_df,
         )
     )
     log_bertopic_artifacts(
@@ -250,6 +282,8 @@ def fit_and_log_bertopic(
     tracking_uri: str | None = None,
     experiment_name: str | None = None,
     dataset_path: str | Path | None = None,
+    golden_eval_df: pd.DataFrame | None = None,
+    golden_eval_path: str | Path | None = None,
     extra_params: Mapping[str, Any] | None = None,
     tags: Mapping[str, str] | None = None,
     artifact_paths: Sequence[str | Path] | None = None,
@@ -295,6 +329,9 @@ def fit_and_log_bertopic(
             probabilities=probabilities,
             fit_duration_seconds=duration,
             dataset_path=dataset_path,
+            golden_eval_df=golden_eval_df,
+            golden_eval_path=golden_eval_path,
+            config=config,
             extra_params=extra_params,
             tags=tags if active_run is not None else None,
             artifact_paths=artifact_paths,

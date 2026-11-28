@@ -3,9 +3,14 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import numpy as np
+import pandas as pd
 from bertopic import BERTopic
 from sklearn.metrics import silhouette_score
 from sklearn.metrics.pairwise import cosine_similarity
+
+from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling.golden_eval import (
+    compute_golden_eval_nmi,
+)
 
 
 def _validate_embeddings_and_topics(
@@ -113,6 +118,8 @@ def compute_bertopic_metrics(
     probabilities: np.ndarray | None = None,
     fit_duration_seconds: float | None = None,
     embeddings: np.ndarray | None = None,
+    docs: Sequence[str] | None = None,
+    golden_eval_df: pd.DataFrame | None = None,
 ) -> dict[str, float]:
     """Compute core topic count, outlier, size distribution, diversity, and cluster quality metrics."""
     topics_arr = np.asarray(topics)
@@ -160,6 +167,11 @@ def compute_bertopic_metrics(
         )
         if centroid_similarity is not None:
             metrics.update(centroid_similarity)
+
+    if docs is not None and golden_eval_df is not None:
+        golden_nmi = compute_golden_eval_nmi(docs, topics, golden_eval_df)
+        if golden_nmi is not None:
+            metrics["golden_eval_nmi"] = golden_nmi
 
     if probabilities is not None:
         probs = np.asarray(probabilities, dtype=float)

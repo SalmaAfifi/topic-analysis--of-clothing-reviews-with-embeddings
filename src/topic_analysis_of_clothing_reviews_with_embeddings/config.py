@@ -65,6 +65,10 @@ class Config:
         return self.data_dir / "processed" / "womens_clothing_e-commerce_reviews.csv"
 
     @property
+    def golden_eval_set_path(self) -> Path:
+        return self.data_dir / "eval" / "golden_eval_set.csv"
+
+    @property
     def bertopic_model_plots_dir(self) -> Path:
         return self.run_dir / self.run_name / "topics"
 
