@@ -26,8 +26,8 @@ def _default_embedding_model() -> Any:
 
 UMAP_GRID: dict[str, list[Any]] = {
     "dim_reduction_type": ["umap"],
-    "umap_n_neighbors": [10, 15],
-    "umap_n_components": [7, 10],
+    "umap_n_neighbors": [10],
+    "umap_n_components": [10],
     "umap_min_dist": [0.0],
     "umap_metric": ["cosine"],
 }
@@ -39,13 +39,13 @@ PCA_GRID: dict[str, list[Any]] = {
 
 KMEANS_GRID: dict[str, list[Any]] = {
     "cluster_type": ["kmeans"],
-    "n_clusters": [5, 10, 20, 30],
+    "n_clusters": [20, 25, 30, 35],
 }
 
 HDBSCAN_GRID: dict[str, list[Any]] = {
     "cluster_type": ["hdbscan"],
-    "min_cluster_size": [15, 30, 50],
-    "min_samples": [5, 8, 10],
+    "min_cluster_size": [20, 30, 50],
+    "min_samples": [5, 15],
     "cluster_selection_method": ["eom", "leaf"],
 }
 
