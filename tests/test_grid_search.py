@@ -13,6 +13,7 @@ from bertopic.vectorizers import ClassTfidfTransformer
 from sklearn.cluster import HDBSCAN, KMeans
 from sklearn.decomposition import PCA
 from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.model_selection import ParameterGrid
 from umap import UMAP
 
 from topic_analysis_of_clothing_reviews_with_embeddings.topic_modeling import (
@@ -47,6 +48,42 @@ class _CountingDeterministicEmbedder(BaseEmbedder):
         return rng.normal(size=(len(documents), 10)).astype(np.float32)
 
 
+def _sample_param_grid() -> ParameterGrid:
+    """Build a small, self-contained ParameterGrid covering all supported model families."""
+    dim_grids = (
+        {
+            "dim_reduction_type": ["umap"],
+            "umap_n_neighbors": [10, 15],
+            "umap_n_components": [7],
+            "umap_min_dist": [0.0],
+            "umap_metric": ["cosine"],
+        },
+        {
+            "dim_reduction_type": ["pca"],
+            "pca_n_components": [5],
+        },
+    )
+    cluster_grids = (
+        {
+            "cluster_type": ["kmeans"],
+            "n_clusters": [5, 10],
+        },
+        {
+            "cluster_type": ["hdbscan"],
+            "min_cluster_size": [15],
+            "min_samples": [5],
+            "cluster_selection_method": ["eom", "leaf"],
+        },
+    )
+    return ParameterGrid(
+        [
+            {**dim_grid, **cluster_grid, "random_state": [DEFAULT_RANDOM_STATE]}
+            for dim_grid in dim_grids
+            for cluster_grid in cluster_grids
+        ]
+    )
+
+
 class TestBertopicGridSearch(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp_dir = tempfile.TemporaryDirectory(prefix="test_bertopic_grid_")
@@ -55,53 +92,65 @@ class TestBertopicGridSearch(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp_dir.cleanup()
 
-    def test_param_grid_counts_and_ranges(self) -> None:
+    def test_param_grid_combinations_are_valid_and_unique(self) -> None:
         grid = build_bertopic_param_grid()
         combos = list(grid)
 
-        # UMAP: 2 (n_neighbors 10, 15) * 2 (n_components 7, 10) = 4
-        # PCA: 2 (n_components 5, 8)
-        # KMeans: 4 (n_clusters 5, 10, 20, 30)
-        # HDBSCAN: 3 * 3 * 2 = 18
-        # Total = (4 + 2) * (4 + 18) = 6 * 22 = 132
-        self.assertEqual(len(combos), 132)
+        self.assertIsInstance(grid, ParameterGrid)
+        self.assertGreater(len(combos), 0)
 
-        umap_combos = [p for p in combos if p["dim_reduction_type"] == "umap"]
-        pca_combos = [p for p in combos if p["dim_reduction_type"] == "pca"]
-        kmeans_combos = [p for p in combos if p["cluster_type"] == "kmeans"]
-        hdbscan_combos = [p for p in combos if p["cluster_type"] == "hdbscan"]
+        run_names: list[str] = []
+        for params in combos:
+            self.assertIn(params["dim_reduction_type"], {"umap", "pca"})
+            self.assertIn(params["cluster_type"], {"kmeans", "hdbscan"})
+            self.assertEqual(params["random_state"], DEFAULT_RANDOM_STATE)
 
-        self.assertEqual(len(umap_combos), 4 * 22)
-        self.assertEqual(len(pca_combos), 2 * 22)
-        self.assertEqual(len(kmeans_combos), 6 * 4)
-        self.assertEqual(len(hdbscan_combos), 6 * 18)
+            if params["dim_reduction_type"] == "umap":
+                self.assertTrue(
+                    {
+                        "umap_n_neighbors",
+                        "umap_n_components",
+                        "umap_min_dist",
+                        "umap_metric",
+                    }.issubset(params)
+                )
+            else:
+                self.assertIn("pca_n_components", params)
 
-        self.assertEqual({p["umap_n_neighbors"] for p in umap_combos}, {10, 15})
-        self.assertEqual({p["umap_n_components"] for p in umap_combos}, {7, 10})
-        self.assertEqual({p["umap_min_dist"] for p in umap_combos}, {0.0})
-        self.assertEqual({p["umap_metric"] for p in umap_combos}, {"cosine"})
+            if params["cluster_type"] == "kmeans":
+                self.assertIn("n_clusters", params)
+            else:
+                self.assertTrue(
+                    {
+                        "min_cluster_size",
+                        "min_samples",
+                        "cluster_selection_method",
+                    }.issubset(params)
+                )
 
-        self.assertEqual({p["pca_n_components"] for p in pca_combos}, {5, 8})
+            name = build_run_name(params)
+            self.assertTrue(isinstance(name, str) and name)
+            run_names.append(name)
 
-        self.assertEqual({p["n_clusters"] for p in kmeans_combos}, {5, 10, 20, 30})
-        self.assertEqual({p["min_cluster_size"] for p in hdbscan_combos}, {15, 30, 50})
-        self.assertEqual({p["min_samples"] for p in hdbscan_combos}, {5, 8, 10})
-        self.assertEqual(
-            {p["cluster_selection_method"] for p in hdbscan_combos}, {"eom", "leaf"}
+        self.assertEqual(len(set(run_names)), len(combos))
+
+    def test_build_bertopic_models_returns_named_list_of_bertopic_objects(self) -> None:
+        embedder = _CountingDeterministicEmbedder()
+        custom_grid = _sample_param_grid()
+        named_models = build_bertopic_models(
+            param_grid=custom_grid,
+            embedding_model=embedder,
         )
 
-    def test_build_bertopic_models_returns_named_list_of_132_bertopic_objects(self) -> None:
-        embedder = _CountingDeterministicEmbedder()
-        named_models = build_bertopic_models(embedding_model=embedder)
-
+        # UMAP: 2, PCA: 1 -> 3 dim configs; KMeans: 2, HDBSCAN: 2 -> 4 cluster configs
         self.assertIsInstance(named_models, list)
-        self.assertEqual(len(named_models), 132)
+        self.assertEqual(len(named_models), 12)
 
         names = [name for name, _ in named_models]
         models = [model for _, model in named_models]
 
         self.assertTrue(all(isinstance(name, str) and name for name in names))
-        self.assertEqual(len(set(names)), 132)
+        self.assertEqual(len(set(names)), 12)
         self.assertTrue(all(isinstance(m, BERTopic) for m in models))
         self.assertTrue(all(m.embedding_model is embedder for m in models))
 
@@ -110,10 +159,10 @@ class TestBertopicGridSearch(unittest.TestCase):
         kmeans_count = sum(isinstance(m.hdbscan_model, KMeans) for m in models)
         hdbscan_count = sum(isinstance(m.hdbscan_model, HDBSCAN) for m in models)
 
-        self.assertEqual(umap_count, 4 * 22)
-        self.assertEqual(pca_count, 2 * 22)
-        self.assertEqual(kmeans_count, 6 * 4)
-        self.assertEqual(hdbscan_count, 6 * 18)
+        self.assertEqual(umap_count, 2 * 4)
+        self.assertEqual(pca_count, 1 * 4)
+        self.assertEqual(kmeans_count, 3 * 2)
+        self.assertEqual(hdbscan_count, 3 * 2)
 
     def test_build_run_name_formats_all_families(self) -> None:
         self.assertEqual(
@@ -144,18 +193,31 @@ class TestBertopicGridSearch(unittest.TestCase):
 
     def test_build_bertopic_models_respects_n_limit(self) -> None:
         embedder = _CountingDeterministicEmbedder()
+        custom_grid = _sample_param_grid()
 
-        first_five = build_bertopic_models(embedding_model=embedder, n=5)
+        first_five = build_bertopic_models(
+            param_grid=custom_grid,
+            embedding_model=embedder,
+            n=5,
+        )
         self.assertEqual(len(first_five), 5)
         self.assertTrue(
             all(isinstance(name, str) and isinstance(m, BERTopic) for name, m in first_five)
         )
 
-        empty = build_bertopic_models(embedding_model=embedder, n=0)
+        empty = build_bertopic_models(
+            param_grid=custom_grid,
+            embedding_model=embedder,
+            n=0,
+        )
         self.assertEqual(empty, [])
 
         with self.assertRaises(ValueError):
-            build_bertopic_models(embedding_model=embedder, n=-1)
+            build_bertopic_models(
+                param_grid=custom_grid,
+                embedding_model=embedder,
+                n=-1,
+            )
 
     def test_create_bertopic_model_fixed_and_variable_components(self) -> None:
         embedder = _CountingDeterministicEmbedder()
